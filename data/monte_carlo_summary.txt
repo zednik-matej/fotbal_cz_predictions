@@ -1,0 +1,5 @@
+Team: Bory
+Simulations: 20000
+Avg rank: 7.82
+Best rank: 3
+Worst rank: 11
