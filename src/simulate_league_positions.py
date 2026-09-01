@@ -9,7 +9,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
 
 MATCHES_PATH = DATA_DIR / "matches.csv"
-STANDINGS_PATH = DATA_DIR / "standings.csv"
 
 OUTPUT_CSV = DATA_DIR / "final_position_probabilities.csv"
 OUTPUT_PNG = DATA_DIR / "final_position_probabilities_heatmap.png"
@@ -25,19 +24,38 @@ DECIMALS = 2
 MIN_LABEL_PROB = 0.01
 
 
-def parse_standings(standings):
-    table = {}
+def parse_score(value):
+    if pd.isna(value):
+        return None
 
-    for _, row in standings.iterrows():
-        gf, ga = map(int, str(row["Skóre"]).split(":"))
-        team = row["Klub"]
+    text = str(value).strip().lower()
+    if not text or "nezahájeno" in text:
+        return None
 
-        table[team] = {
-            "played": int(row["Z"]),
-            "points": int(row["B"]),
-            "gf": gf,
-            "ga": ga,
-        }
+    try:
+        home, away = text.split(":")
+        return int(home), int(away)
+    except ValueError:
+        return None
+
+
+def build_table_from_matches(matches):
+    teams = sorted(set(matches["home"]) | set(matches["away"]))
+    table = {
+        team: {"played": 0, "points": 0, "gf": 0, "ga": 0}
+        for team in teams
+    }
+
+    for _, row in matches.iterrows():
+        score = parse_score(row.get("score"))
+        if score is None:
+            continue
+
+        home = row["home"]
+        away = row["away"]
+        hg, ag = score
+
+        add_result(table, home, away, hg, ag)
 
     return table
 
@@ -146,13 +164,11 @@ def rank_teams(table):
     )
 
 
-def simulate(matches_csv=MATCHES_PATH, standings_csv=STANDINGS_PATH, n=N_SIMULATIONS):
+def simulate(matches_csv=MATCHES_PATH, n=N_SIMULATIONS):
     rng = np.random.default_rng(RANDOM_SEED)
 
     matches = pd.read_csv(matches_csv)
-    standings = pd.read_csv(standings_csv)
-
-    base_table = parse_standings(standings)
+    base_table = build_table_from_matches(matches)
     teams = list(base_table.keys())
     team_count = len(teams)
 
@@ -223,11 +239,9 @@ def simulate(matches_csv=MATCHES_PATH, standings_csv=STANDINGS_PATH, n=N_SIMULAT
     return probabilities
 
 
-def build_match_probabilities(matches_csv=MATCHES_PATH, standings_csv=STANDINGS_PATH):
+def build_match_probabilities(matches_csv=MATCHES_PATH):
     matches = pd.read_csv(matches_csv)
-    standings = pd.read_csv(standings_csv)
-
-    base_table = parse_standings(standings)
+    base_table = build_table_from_matches(matches)
     strength, league_avg = build_strengths(base_table)
 
     remaining = matches[
